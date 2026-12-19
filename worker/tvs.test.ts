@@ -15,9 +15,16 @@ const metz = newLabelEntry({ ...emptyLabel(), marke: "Metz", modell: "Blue MPE70
 const occ = newLabelEntry({ ...emptyLabel(), marke: "B&O", modell: "Beovision", preis: "900", occasion: true, neupreis: "4000" }, null);
 const blank = newLabelEntry({ ...emptyLabel(), preis: "10" }, null);
 
-const brave = (url: string) =>
+const brave = (url: string, title = "Metz Blue MPE7000 mobiler Fernseher") =>
   vi.fn(async () =>
-    new Response(JSON.stringify({ results: [{ properties: { url, width: 800, height: 500 }, thumbnail: { src: "https://imgs.search.brave.com/t" } }] })),
+    new Response(
+      JSON.stringify({
+        results: [
+          { title: "Irgendein anderer TV 55 Zoll", url: "https://shop.ch/x", properties: { url: "https://shop.ch/wrong.jpg", width: 900, height: 500 } },
+          { title, url: "https://www.metz-ce.de/p", properties: { url, width: 800, height: 500 }, thumbnail: { src: "https://imgs.search.brave.com/t" } },
+        ],
+      }),
+    ),
   );
 
 describe("/api/tvs", () => {
@@ -41,6 +48,22 @@ describe("/api/tvs", () => {
     expect(JSON.parse(store.get("images")!)[imageKey("Metz Blue MPE7000")].bild).toBe("https://example.com/metz.jpg");
     await onTvsRequest({ env, request: new Request("https://x/api/tvs"), fetchImpl: f as unknown as typeof fetch });
     expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("never takes a picture of a different model", async () => {
+    const { env } = setup([metz], "k");
+    const f = brave("https://example.com/other.jpg", "Metz Blue MPE5000");
+    const res = await onTvsRequest({ env, request: new Request("https://x/api/tvs"), fetchImpl: f as unknown as typeof fetch });
+    expect(((await res.json()) as { bild: string }[])[0].bild).toBe("");
+  });
+
+  it("uses the picture set in the label and skips the search for it", async () => {
+    const own = newLabelEntry({ ...metz.label, bild: "https://x/api/img/abc12345" }, null);
+    const { env } = setup([own], "k");
+    const f = brave("https://example.com/metz.jpg");
+    const res = await onTvsRequest({ env, request: new Request("https://x/api/tvs"), fetchImpl: f as unknown as typeof fetch });
+    expect(((await res.json()) as { bild: string }[])[0].bild).toBe("https://x/api/img/abc12345");
+    expect(f).not.toHaveBeenCalled();
   });
 
   it("works without an API key (no pictures) and answers CORS preflight", async () => {

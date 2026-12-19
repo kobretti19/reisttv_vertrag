@@ -31,7 +31,25 @@ async function read(kv: KV): Promise<LabelEntry[]> {
   }
 }
 
-/** GET → the list. POST {op:"save",entry} | {op:"delete",id} | {op:"import",entries} → the new list. */
+/** Uploaded pictures: data URL of a JPEG/PNG/WebP, at most this long (the editor shrinks photos first). */
+const MAX_UPLOAD = 1_500_000;
+const UPLOAD_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+/** GET /api/img/<id> → an uploaded picture, public (it is shown on reisttv.ch). */
+export async function onImageRequest({ request, env }: Ctx): Promise<Response> {
+  const id = new URL(request.url).pathname.split("/").pop() ?? "";
+  const kv = env.LABELS;
+  if (!kv || !/^[a-z0-9-]{8,64}$/.test(id)) return new Response("not found", { status: 404 });
+  const data = await kv.get(`img:${id}`);
+  const m = data?.match(/^data:(image\/[a-z]+);base64,(.+)$/);
+  if (!m) return new Response("not found", { status: 404 });
+  const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  return new Response(bytes, {
+    headers: { "content-type": m[1], "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" },
+  });
+}
+
+/** GET → the list. POST {op:"save",entry} | {op:"delete",id} | {op:"import",entries} → the new list. POST {op:"upload",data} → {url}. */
 export async function onRequest({ request, env }: Ctx): Promise<Response> {
   // Names only, never values: tells whoever sets up the Worker what is still missing.
   const missing = [!env.LABELS && "LABELS", !env.LABELS_PASSWORD && "LABELS_PASSWORD"].filter(Boolean);
@@ -51,6 +69,14 @@ export async function onRequest({ request, env }: Ctx): Promise<Response> {
     body = data as Record<string, unknown>;
   } catch {
     return json({ error: "bad request" }, 400);
+  }
+
+  if (body.op === "upload") {
+    const data = typeof body.data === "string" ? body.data : "";
+    if (data.length > MAX_UPLOAD || !UPLOAD_RE.test(data)) return json({ error: "bad image" }, 400);
+    const id = crypto.randomUUID();
+    await kv.put(`img:${id}`, data);
+    return json({ url: `${new URL(request.url).origin}/api/img/${id}` });
   }
 
   const list = await read(kv);

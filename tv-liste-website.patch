@@ -1,0 +1,271 @@
+From fa48dc117a05f2233b48347bd8600d55268220e8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 18:40:42 +0100
+Subject: [PATCH] Public TV list /api/tvs for reisttv.ch with automatic model
+ pictures
+
+---
+ CLAUDE.md          |   3 +-
+ worker/index.ts    |   9 ++-
+ worker/tvs.test.ts |  58 +++++++++++++++++++
+ worker/tvs.ts      | 138 +++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 204 insertions(+), 4 deletions(-)
+ create mode 100644 worker/tvs.test.ts
+ create mode 100644 worker/tvs.ts
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 9342dbc..92515e6 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
+ 
+ ## What this is
+ 
+-A digital version of Radio TV Reist's paper "Miet- und Servicevertrag" (sound equipment rental contract). One page, fill in, press "Drucken", get exactly two A4 pages. A second page, `/etikette`, prints shop price labels. Deployed on Cloudflare as the Worker `reisttv-vertrag` (free plan, Workers Builds from GitHub `main`: `npm run build`, then `npx wrangler deploy` with `wrangler.jsonc`). The Worker serves the static export from `out/`. Its only own code is the shared label archive API. UI and printed text are German, and amounts use Swiss format (`1'250.–`).
++A digital version of Radio TV Reist's paper "Miet- und Servicevertrag" (sound equipment rental contract). One page, fill in, press "Drucken", get exactly two A4 pages. A second page, `/etikette`, prints shop price labels. Deployed on Cloudflare as the Worker `reisttv-vertrag` (free plan, Workers Builds from GitHub `main`: `npm run build`, then `npx wrangler deploy` with `wrangler.jsonc`). The Worker serves the static export from `out/`. Its own code is the shared label archive API and the public TV list `/api/tvs` for reisttv.ch. UI and printed text are German, and amounts use Swiss format (`1'250.–`).
+ 
+ Design spec: `docs/superpowers/specs/2026-10-04-mietvertrag-app-design.md`. Original paper form: `../scan.pdf`.
+ 
+@@ -30,6 +30,7 @@ npx wrangler dev     # after build: site + /api/labels as on Cloudflare (passwor
+ - Archive: "Speichern" stores contracts in localStorage (`reist-vertraege-archive`, array of `{id, savedAt, form}`; `src/lib/archive.ts`). `reist-vertrag-current-id` links the open form to its entry so Speichern updates it instead of copying; unsaved-changes detection compares `JSON.stringify` against a snapshot in `ContractForm`. The draft key stays separate.
+ - Anything read from storage or an imported backup must go through `normalizeForm()` (`storage.ts`, shared with `loadDraft`). Backup = JSON download/upload of the archive in `ArchivePanel`; import merges by id, newer `savedAt` wins.
+ - Price label: route `/etikette` (`LabelEditor`), 150 × 95 mm, printed three per A4 sheet (stacked, centred) via the named page `@page etikett` in `globals.css`. Layout and font sizes copy the shop's paper label (`../Reist.pdf`). "Anzahl" renders extra `.label-copy` sheets, which are hidden on screen. The price comes from `labelPrice` (`src/lib/label.ts`) and prints Swiss style like the contract ("499.–", no "Fr."), large in the bottom-right `.label-price-box`, drawn per label as a red oval, a red star (clip-path) or plain red text (`form`). `design: "tv"` draws the label as a TV (logo and name on the screen) on a black lowboard that holds Occasion and the price (`.label-tv`, `.komoda`). Zustand "Occasion" (`occasion: true`) adds "Occasion" and "Neupreis …" above the price. The 0.3mm border is the cut line and sits inside the 150 × 95 mm box. Saved labels (`useLabelStore`): after login with the shop password (stored in localStorage as `reist-etiketten-passwort`), the list lives in Cloudflare KV (`worker/labels.ts`). The KV binding `LABELS` in `wrangler.jsonc` has no id, so wrangler creates the namespace on the first deploy. The secret `LABELS_PASSWORD` is set in the dashboard. One key, `labels`, holds the JSON array. Every save or delete is an op the server applies (`save`, `delete`, `import`), and localStorage `reist-etiketten-archive` is only a copy. Without login, labels stay in localStorage only. At the first login, those local labels get imported. `worker/` imports the pure list helpers from `src/lib/label.ts`, so keep that file free of `@/` imports and browser APIs. `Nav` (in both toolbars) switches between the pages.
++- Public TV list: `GET /api/tvs` (`worker/tvs.ts`) returns every saved label with a name, no password, open CORS, cached 5 min. The shop website reisttv.ch (WordPress, section "Aktuelles") fetches it with JavaScript and shows the TVs as cards. Pictures are looked up once per model with the Brave Image Search API (secret `BRAVE_API_KEY` in the dashboard, free plan) and cached in KV under `images` (max 3 new lookups per request; a miss is retried after 7 days). Without the key the list works without pictures.
+ - Fixed contract texts are in `src/data/texts.ts`. Article numbering follows the paper (no Art. 1 or 15).
+ - Next.js 16 ships its docs in `node_modules/next/dist/docs/`. Read the relevant guide there before using Next APIs from memory.
+ - `next.config.ts` sets `agentRules: false` so `npm run dev` doesn't auto-generate `AGENTS.md`/`CLAUDE.md` content.
+diff --git a/worker/index.ts b/worker/index.ts
+index fbb0691..694b4ea 100644
+--- a/worker/index.ts
++++ b/worker/index.ts
+@@ -1,13 +1,16 @@
+-// Cloudflare Worker: serves the static export (out/) and the label API.
++// Cloudflare Worker: serves the static export (out/), the label API and the public TV list for reisttv.ch.
+ // Deployed by `npx wrangler deploy` with wrangler.jsonc. Only /api/* reaches this code (run_worker_first),
+ // everything else is served straight from the static assets.
+ import { onRequest, type Env as LabelsEnv } from "./labels";
++import { onTvsRequest, type Env as TvsEnv } from "./tvs";
+ 
+-type Env = LabelsEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
++type Env = LabelsEnv & TvsEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
+ 
+ export default {
+   async fetch(request: Request, env: Env): Promise<Response> {
+-    if (new URL(request.url).pathname === "/api/labels") return onRequest({ request, env });
++    const path = new URL(request.url).pathname;
++    if (path === "/api/labels") return onRequest({ request, env });
++    if (path === "/api/tvs") return onTvsRequest({ request, env });
+     return env.ASSETS.fetch(request);
+   },
+ };
+diff --git a/worker/tvs.test.ts b/worker/tvs.test.ts
+new file mode 100644
+index 0000000..98fd4c4
+--- /dev/null
++++ b/worker/tvs.test.ts
+@@ -0,0 +1,58 @@
++import { describe, expect, it, vi } from "vitest";
++import { emptyLabel, newLabelEntry } from "../src/lib/label";
++import { imageKey, onTvsRequest, type Env } from "./tvs";
++
++function setup(labels: unknown[], key?: string) {
++  const store = new Map<string, string>([["labels", JSON.stringify(labels)]]);
++  const env: Env = {
++    LABELS: { get: async (k) => store.get(k) ?? null, put: async (k, v) => void store.set(k, v) },
++    BRAVE_API_KEY: key,
++  };
++  return { env, store };
++}
++
++const metz = newLabelEntry({ ...emptyLabel(), marke: "Metz", modell: "Blue MPE7000", preis: "399" }, null);
++const occ = newLabelEntry({ ...emptyLabel(), marke: "B&O", modell: "Beovision", preis: "900", occasion: true, neupreis: "4000" }, null);
++const blank = newLabelEntry({ ...emptyLabel(), preis: "10" }, null);
++
++const brave = (url: string) =>
++  vi.fn(async () =>
++    new Response(JSON.stringify({ results: [{ properties: { url, width: 800, height: 500 }, thumbnail: { src: "https://imgs.search.brave.com/t" } }] })),
++  );
++
++describe("/api/tvs", () => {
++  it("lists saved labels publicly with Swiss prices and open CORS, skipping labels without a name", async () => {
++    const { env } = setup([metz, occ, blank]);
++    const res = await onTvsRequest({ env, request: new Request("https://x/api/tvs") });
++    expect(res.status).toBe(200);
++    expect(res.headers.get("access-control-allow-origin")).toBe("*");
++    const data = (await res.json()) as { name: string; preis: string; neupreis: string; occasion: boolean }[];
++    expect(data.map((d) => d.name).sort()).toEqual(["B&O Beovision", "Metz Blue MPE7000"]);
++    const o = data.find((d) => d.occasion)!;
++    expect(o.preis).toBe("900.–");
++    expect(o.neupreis).toBe("4'000.–");
++  });
++
++  it("looks up a picture once per model and caches it", async () => {
++    const { env, store } = setup([metz], "k");
++    const f = brave("https://example.com/metz.jpg");
++    const first = await onTvsRequest({ env, request: new Request("https://x/api/tvs"), fetchImpl: f as unknown as typeof fetch });
++    expect(((await first.json()) as { bild: string }[])[0].bild).toBe("https://example.com/metz.jpg");
++    expect(JSON.parse(store.get("images")!)[imageKey("Metz Blue MPE7000")].bild).toBe("https://example.com/metz.jpg");
++    await onTvsRequest({ env, request: new Request("https://x/api/tvs"), fetchImpl: f as unknown as typeof fetch });
++    expect(f).toHaveBeenCalledTimes(1);
++  });
++
++  it("works without an API key (no pictures) and answers CORS preflight", async () => {
++    const { env } = setup([metz]);
++    const res = await onTvsRequest({ env, request: new Request("https://x/api/tvs") });
++    expect(((await res.json()) as { bild: string }[])[0].bild).toBe("");
++    const pre = await onTvsRequest({ env, request: new Request("https://x/api/tvs", { method: "OPTIONS" }) });
++    expect(pre.status).toBe(204);
++  });
++
++  it("refuses writes", async () => {
++    const { env } = setup([]);
++    expect((await onTvsRequest({ env, request: new Request("https://x/api/tvs", { method: "POST" }) })).status).toBe(405);
++  });
++});
+diff --git a/worker/tvs.ts b/worker/tvs.ts
+new file mode 100644
+index 0000000..1e7314e
+--- /dev/null
++++ b/worker/tvs.ts
+@@ -0,0 +1,138 @@
++// Public, read-only list of the saved labels for the shop website (reisttv.ch, section "Aktuelles").
++// GET /api/tvs → [{ id, savedAt, marke, modell, name, zusatz, preis, occasion, neupreis, bild, thumb }]
++// No password: it only shows what is on the price labels anyway. CORS is open so reisttv.ch can fetch it.
++// Pictures: looked up once per model with the Brave Image Search API (secret BRAVE_API_KEY) and cached in KV
++// under "images". Without the key the list still works, just without pictures.
++import { labelName, labelPrice, parseLabelEntries, type LabelEntry } from "../src/lib/label";
++
++type KV = { get(key: string): Promise<string | null>; put(key: string, value: string): Promise<void> };
++export type Env = { LABELS?: KV; BRAVE_API_KEY?: string };
++type Ctx = { request: Request; env: Env; fetchImpl?: typeof fetch };
++
++export type TvImage = { bild: string; thumb: string; checkedAt: string };
++type ImageMap = Record<string, TvImage>;
++
++const IMAGES_KEY = "images";
++/** At most this many new image lookups per request (Brave free plan: 1 request per second). */
++const LOOKUPS_PER_REQUEST = 3;
++/** A model without a found picture is searched again after this many days. */
++const RETRY_DAYS = 7;
++
++const cors = {
++  "access-control-allow-origin": "*",
++  "access-control-allow-methods": "GET, OPTIONS",
++  "access-control-allow-headers": "content-type",
++};
++
++const json = (data: unknown, status = 200, cache = "public, max-age=300") =>
++  new Response(JSON.stringify(data), {
++    status,
++    headers: { "content-type": "application/json", "cache-control": cache, ...cors },
++  });
++
++/** Key for the image cache: "Metz Blue 32MTB4001Y" → "metz blue 32mtb4001y". */
++export function imageKey(name: string): string {
++  return name.toLowerCase().replace(/\s+/g, " ").trim();
++}
++
++async function readJson<T>(kv: KV, key: string, fallback: T): Promise<T> {
++  const raw = await kv.get(key);
++  if (!raw) return fallback;
++  try {
++    return JSON.parse(raw) as T;
++  } catch {
++    return fallback;
++  }
++}
++
++const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
++
++/** First usable product picture for `query`, or empty strings. */
++export async function searchImage(query: string, key: string, fetchImpl: typeof fetch = fetch): Promise<TvImage> {
++  const empty: TvImage = { bild: "", thumb: "", checkedAt: new Date().toISOString() };
++  const url = `https://api.search.brave.com/res/v1/images/search?q=${encodeURIComponent(query)}&count=10&safesearch=strict&country=ch&search_lang=de`;
++  let res: Response;
++  try {
++    res = await fetchImpl(url, { headers: { accept: "application/json", "x-subscription-token": key } });
++  } catch {
++    return empty;
++  }
++  if (!res.ok) return empty;
++  try {
++    const data = (await res.json()) as {
++      results?: { properties?: { url?: string; width?: number; height?: number }; thumbnail?: { src?: string } }[];
++    };
++    const hits = (data.results ?? []).filter((r) => r.properties?.url?.startsWith("https://") || r.thumbnail?.src);
++    // Prefer landscape pictures (a TV), then anything.
++    const pick =
++      hits.find((r) => (r.properties?.width ?? 0) >= (r.properties?.height ?? 1) && r.properties?.url?.startsWith("https://")) ??
++      hits[0];
++    if (!pick) return empty;
++    const bild = pick.properties?.url?.startsWith("https://") ? pick.properties.url : "";
++    return { bild, thumb: pick.thumbnail?.src ?? "", checkedAt: empty.checkedAt };
++  } catch {
++    return empty;
++  }
++}
++
++function needsLookup(img: TvImage | undefined, now: number): boolean {
++  if (!img) return true;
++  if (img.bild || img.thumb) return false;
++  return now - Date.parse(img.checkedAt) > RETRY_DAYS * 86_400_000;
++}
++
++export type PublicTv = {
++  id: string;
++  savedAt: string;
++  marke: string;
++  modell: string;
++  name: string;
++  zusatz: string;
++  preis: string;
++  occasion: boolean;
++  neupreis: string;
++  bild: string;
++  thumb: string;
++};
++
++export function toPublic(e: LabelEntry, img: TvImage | undefined): PublicTv {
++  const l = e.label;
++  return {
++    id: e.id,
++    savedAt: e.savedAt,
++    marke: l.marke.trim(),
++    modell: l.modell.trim(),
++    name: labelName(l),
++    zusatz: l.zusatz.trim(),
++    preis: l.preis.trim() ? labelPrice(l.preis) : "",
++    occasion: l.occasion,
++    neupreis: l.occasion && l.neupreis.trim() ? labelPrice(l.neupreis) : "",
++    bild: img?.bild ?? "",
++    thumb: img?.thumb ?? "",
++  };
++}
++
++export async function onTvsRequest({ request, env, fetchImpl = fetch }: Ctx): Promise<Response> {
++  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
++  if (request.method !== "GET") return json({ error: "method not allowed" }, 405, "no-store");
++  const kv = env.LABELS;
++  if (!kv) return json({ error: "not configured", missing: ["LABELS"] }, 500, "no-store");
++
++  const entries = parseLabelEntries(await readJson<unknown>(kv, "labels", [])).filter((e) => labelName(e.label));
++  const images = await readJson<ImageMap>(kv, IMAGES_KEY, {});
++
++  if (env.BRAVE_API_KEY) {
++    const now = Date.now();
++    const todo = [...new Set(entries.map((e) => imageKey(labelName(e.label))))].filter((k) => needsLookup(images[k], now));
++    let changed = false;
++    for (const [i, k] of todo.slice(0, LOOKUPS_PER_REQUEST).entries()) {
++      if (i > 0) await sleep(1100);
++      const entry = entries.find((e) => imageKey(labelName(e.label)) === k)!;
++      images[k] = await searchImage(`${labelName(entry.label)} TV`, env.BRAVE_API_KEY, fetchImpl);
++      changed = true;
++    }
++    if (changed) await kv.put(IMAGES_KEY, JSON.stringify(images));
++  }
++
++  return json(entries.map((e) => toPublic(e, images[imageKey(labelName(e.label))])));
++}
+-- 
+2.43.0
+
