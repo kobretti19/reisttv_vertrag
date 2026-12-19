@@ -55,3 +55,38 @@ export async function labelApi(password: string, op?: LabelOp): Promise<LabelEnt
     throw new LabelApiError("server");
   }
 }
+
+/** Uploads a picture (data URL) to the server; resolves to its public https URL. */
+export async function uploadImage(password: string, data: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch("/api/labels", {
+      method: "POST",
+      headers: { authorization: `Bearer ${password}`, "content-type": "application/json" },
+      body: JSON.stringify({ op: "upload", data }),
+      cache: "no-store",
+    });
+  } catch {
+    throw new LabelApiError("offline");
+  }
+  if (res.status === 401) throw new LabelApiError("auth");
+  if (res.status === 404) throw new LabelApiError("offline");
+  if (!res.ok) throw new LabelApiError("server");
+  const out = (await res.json().catch(() => null)) as { url?: unknown } | null;
+  if (typeof out?.url !== "string") throw new LabelApiError("server");
+  return out.url;
+}
+
+/** Shrinks a photo to at most `max` px on the long side and returns it as a JPEG data URL. */
+export async function shrinkImage(file: File, max = 1000): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}

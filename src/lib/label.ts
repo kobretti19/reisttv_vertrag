@@ -15,6 +15,8 @@ export type Label = {
   neupreis: string;
   form: PriceForm;
   design: LabelDesign;
+  /** Picture for the shop website (https URL, typed in or uploaded). Not printed. Empty: found automatically. */
+  bild: string;
 };
 /** "klassisch": logo, name and price like the paper label. "tv": name on a TV screen, price on the sideboard below. */
 export type LabelDesign = "klassisch" | "tv";
@@ -33,6 +35,7 @@ export const emptyLabel = (): Label => ({
   neupreis: "",
   form: "oval",
   design: "klassisch",
+  bild: "",
 });
 
 const ARCHIVE_KEY = "reist-etiketten-archive";
@@ -49,6 +52,7 @@ export function normalizeLabel(input: unknown): Label {
     if (typeof v === "string") out[k] = v;
   }
   out.occasion = raw.occasion === true;
+  out.bild = typeof raw.bild === "string" && /^https:\/\/\S+$/.test(raw.bild.trim()) ? raw.bild.trim() : "";
   if (PRICE_FORMS.includes(raw.form as PriceForm)) out.form = raw.form as PriceForm;
   if (LABEL_DESIGNS.includes(raw.design as LabelDesign)) out.design = raw.design as LabelDesign;
   return out;

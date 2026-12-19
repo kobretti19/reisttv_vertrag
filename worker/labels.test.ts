@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyLabel, newLabelEntry } from "../src/lib/label";
-import { onRequest, type Env } from "./labels";
+import { onImageRequest, onRequest, type Env } from "./labels";
 
 function setup(password = "geheim") {
   const store = new Map<string, string>();
@@ -66,5 +66,19 @@ describe("/api/labels", () => {
     expect((await call("POST", { op: "save", entry: { nope: 1 } })).status).toBe(400);
     expect((await call("POST", { op: "what" })).status).toBe(400);
     expect((await call("PUT", {})).status).toBe(405);
+  });
+
+  it("stores an uploaded picture and serves it publicly", async () => {
+    const { call, env } = setup();
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const up = await call("POST", { op: "upload", data: png });
+    expect(up.status).toBe(200);
+    const url = (up.data as { url: string }).url;
+    expect(url).toMatch(/^https:\/\/x\/api\/img\/[a-z0-9-]+$/);
+    const res = await onImageRequest({ env, request: new Request(url) });
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    expect((await call("POST", { op: "upload", data: "data:text/html;base64,PGI+" })).status).toBe(400);
+    expect((await call("POST", { op: "upload", data: png }, "falsch")).status).toBe(401);
   });
 });

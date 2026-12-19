@@ -21,6 +21,11 @@ describe("normalizeLabel", () => {
   it("reads old labels without occasion as new", () => {
     expect(normalizeLabel({ marke: "Metz", preis: "499" })).toEqual({ ...emptyLabel(), marke: "Metz", preis: "499" });
   });
+  it("keeps only https picture links", () => {
+    expect(normalizeLabel({ bild: " https://x.ch/a.jpg " }).bild).toBe("https://x.ch/a.jpg");
+    expect(normalizeLabel({ bild: "javascript:alert(1)" }).bild).toBe("");
+    expect(normalizeLabel({ bild: "http://x.ch/a.jpg" }).bild).toBe("");
+  });
   it("only accepts true as occasion", () => {
     expect(normalizeLabel({ occasion: "ja", neupreis: 5, form: "kreis", design: "radio" })).toEqual(emptyLabel());
   });

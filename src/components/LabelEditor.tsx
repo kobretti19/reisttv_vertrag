@@ -14,6 +14,7 @@ import {
   type LabelEntry,
   type PriceForm,
 } from "@/lib/label";
+import { getPassword, shrinkImage, uploadImage } from "@/lib/labelApi";
 import { Nav } from "./Nav";
 import { useLabelStore } from "./useLabelStore";
 
@@ -93,6 +94,8 @@ export function LabelEditor() {
   const importRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<{ kind: "open" | "delete"; id: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!saved) return;
@@ -157,6 +160,68 @@ export function LabelEditor() {
         <div className="label-side no-print">
           <form className="label-form" onSubmit={(e) => e.preventDefault()}>
             {NAME_FIELDS.map(input)}
+            <div className="label-photo">
+              <span>Bild für die Website (optional)</span>
+              <div className="label-photo-row">
+                {label.bild ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={label.bild} alt="" className="label-photo-preview" referrerPolicy="no-referrer" />
+                ) : (
+                  <div className="label-photo-preview label-photo-auto">automatisch</div>
+                )}
+                <div className="label-photo-actions">
+                  <input
+                    className="label-input"
+                    value={label.bild}
+                    onChange={(e) => setLabel((l) => ({ ...l, bild: e.target.value.trim() }))}
+                    placeholder="Bild-Link (https://…) oder leer lassen"
+                    inputMode="url"
+                  />
+                  <span className="label-photo-buttons">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!store.online}
+                      title={store.online ? undefined : "Zuerst unten mit dem Passwort verbinden"}
+                      onClick={() => photoRef.current?.click()}
+                    >
+                      Foto hochladen
+                    </button>
+                    {label.bild && (
+                      <button type="button" className="btn" onClick={() => setLabel((l) => ({ ...l, bild: "" }))}>
+                        Entfernen
+                      </button>
+                    )}
+                  </span>
+                  <input
+                    ref={photoRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(ev) => {
+                      const f = ev.target.files?.[0];
+                      ev.target.value = "";
+                      const pwd = getPassword();
+                      if (!f || !pwd) return;
+                      setPhotoMsg("Foto wird hochgeladen …");
+                      shrinkImage(f)
+                        .then((data) => uploadImage(pwd, data))
+                        .then((url) => {
+                          setLabel((l) => ({ ...l, bild: url }));
+                          setPhotoMsg("Foto hochgeladen – jetzt Speichern drücken");
+                        })
+                        .catch(() => setPhotoMsg("Foto konnte nicht hochgeladen werden"));
+                    }}
+                  />
+                  <small>
+                    {photoMsg ??
+                      (store.online
+                        ? "Leer lassen: das Bild des Modells wird automatisch gesucht."
+                        : "Leer lassen: das Bild wird automatisch gesucht. Zum Hochladen zuerst verbinden.")}
+                  </small>
+                </div>
+              </div>
+            </div>
             <label>
               Zustand
               <select
