@@ -27,6 +27,10 @@ describe("normalizeLabel", () => {
     expect(normalizeLabel({ zusatz: "TV 106cm Verkauft", verkauft: false }).verkauft).toBe(false);
     expect(normalizeLabel({ zusatz: "TV 80cm" }).verkauft).toBe(false);
   });
+  it("keeps description and only https info links", () => {
+    expect(normalizeLabel({ beschreibung: "Mit Akku", link: "https://metz.de/x" })).toMatchObject({ beschreibung: "Mit Akku", link: "https://metz.de/x" });
+    expect(normalizeLabel({ link: "javascript:alert(1)" }).link).toBe("");
+  });
   it("keeps only https picture links", () => {
     expect(normalizeLabel({ bild: " https://x.ch/a.jpg " }).bild).toBe("https://x.ch/a.jpg");
     expect(normalizeLabel({ bild: "javascript:alert(1)" }).bild).toBe("");
