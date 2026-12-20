@@ -74,6 +74,15 @@ describe("/api/tvs", () => {
     expect(pre.status).toBe(204);
   });
 
+  it("leaves out sold labels, also old ones with Verkauft in Zusatz", async () => {
+    const sold = newLabelEntry({ ...metz.label, modell: "Cubus 50TY66", verkauft: true }, null);
+    const old = { ...newLabelEntry({ ...metz.label, modell: "Lunis 42" }, null) };
+    const oldRaw = { ...old, label: { ...old.label, zusatz: "TV 106cm Verkauft", verkauft: undefined } };
+    const { env } = setup([metz, sold, oldRaw]);
+    const res = await onTvsRequest({ env, request: new Request("https://x/api/tvs") });
+    expect(((await res.json()) as { name: string }[]).map((d) => d.name)).toEqual(["Metz Blue MPE7000"]);
+  });
+
   it("refuses writes", async () => {
     const { env } = setup([]);
     expect((await onTvsRequest({ env, request: new Request("https://x/api/tvs", { method: "POST" }) })).status).toBe(405);

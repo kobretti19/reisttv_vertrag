@@ -17,6 +17,8 @@ export type Label = {
   design: LabelDesign;
   /** Picture for the shop website (https URL, typed in or uploaded). Not printed. Empty: found automatically. */
   bild: string;
+  /** Sold: kept in the archive, but hidden from the shop website and listed apart in the editor. */
+  verkauft: boolean;
 };
 /** "klassisch": logo, name and price like the paper label. "tv": name on a TV screen, price on the sideboard below. */
 export type LabelDesign = "klassisch" | "tv";
@@ -36,6 +38,7 @@ export const emptyLabel = (): Label => ({
   form: "oval",
   design: "klassisch",
   bild: "",
+  verkauft: false,
 });
 
 const ARCHIVE_KEY = "reist-etiketten-archive";
@@ -52,6 +55,8 @@ export function normalizeLabel(input: unknown): Label {
     if (typeof v === "string") out[k] = v;
   }
   out.occasion = raw.occasion === true;
+  // Older labels had no flag; Hans wrote "Verkauft" into Zusatz instead.
+  out.verkauft = typeof raw.verkauft === "boolean" ? raw.verkauft : /\bverkauft\b/i.test(out.zusatz);
   out.bild = typeof raw.bild === "string" && /^https:\/\/\S+$/.test(raw.bild.trim()) ? raw.bild.trim() : "";
   if (PRICE_FORMS.includes(raw.form as PriceForm)) out.form = raw.form as PriceForm;
   if (LABEL_DESIGNS.includes(raw.design as LabelDesign)) out.design = raw.design as LabelDesign;

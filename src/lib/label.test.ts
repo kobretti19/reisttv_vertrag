@@ -21,6 +21,12 @@ describe("normalizeLabel", () => {
   it("reads old labels without occasion as new", () => {
     expect(normalizeLabel({ marke: "Metz", preis: "499" })).toEqual({ ...emptyLabel(), marke: "Metz", preis: "499" });
   });
+  it("reads the sold flag, and old labels with Verkauft in Zusatz as sold", () => {
+    expect(normalizeLabel({ verkauft: true }).verkauft).toBe(true);
+    expect(normalizeLabel({ zusatz: "TV 106cm Verkauft" }).verkauft).toBe(true);
+    expect(normalizeLabel({ zusatz: "TV 106cm Verkauft", verkauft: false }).verkauft).toBe(false);
+    expect(normalizeLabel({ zusatz: "TV 80cm" }).verkauft).toBe(false);
+  });
   it("keeps only https picture links", () => {
     expect(normalizeLabel({ bild: " https://x.ch/a.jpg " }).bild).toBe("https://x.ch/a.jpg");
     expect(normalizeLabel({ bild: "javascript:alert(1)" }).bild).toBe("");
