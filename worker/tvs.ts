@@ -1,4 +1,5 @@
 // Public, read-only list of the saved labels for the shop website (reisttv.ch, section "Aktuelles").
+// Sold labels (verkauft) are left out.
 // GET /api/tvs → [{ id, savedAt, marke, modell, name, zusatz, preis, occasion, neupreis, bild, thumb }]
 // No password: it only shows what is on the price labels anyway. CORS is open so reisttv.ch can fetch it.
 // Pictures: the label's own picture (bild) if set, otherwise looked up once per exact model with the Brave Image Search API (secret BRAVE_API_KEY) and cached in KV
@@ -160,7 +161,7 @@ export async function onTvsRequest({ request, env, fetchImpl = fetch }: Ctx): Pr
   const kv = env.LABELS;
   if (!kv) return json({ error: "not configured", missing: ["LABELS"] }, 500, "no-store");
 
-  const entries = parseLabelEntries(await readJson<unknown>(kv, "labels", [])).filter((e) => labelName(e.label));
+  const entries = parseLabelEntries(await readJson<unknown>(kv, "labels", [])).filter((e) => labelName(e.label) && !e.label.verkauft);
   const images = await readJson<ImageMap>(kv, IMAGES_KEY, {});
 
   if (env.BRAVE_API_KEY) {

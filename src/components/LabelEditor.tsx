@@ -124,6 +124,67 @@ export function LabelEditor() {
     setLink({ id: e.id, snapshot: JSON.stringify(e.label) });
   };
 
+  const toggleSold = (e: LabelEntry) => {
+const entry = newLabelEntry({ ...e.label, verkauft: !e.label.verkauft }, e.id);
+void store.save(entry).then((ok) => {
+  if (!ok || e.id !== link.id) return;
+  setLabel(entry.label);
+  setLink({ id: entry.id, snapshot: JSON.stringify(entry.label) });
+});
+  };
+
+  const renderEntry = (e: LabelEntry) => {
+            const isPending = pending?.id === e.id ? pending.kind : null;
+            return (
+              <li key={e.id} className={e.id === link.id ? "is-current" : undefined}>
+                <div className="label-archive-info">
+                  <strong>{labelName(e.label) || "(ohne Name)"}</strong>
+                  <span>
+                    {[e.label.occasion && "Occasion", labelPrice(e.label.preis), e.label.zusatz.trim()]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+                {isPending ? (
+                  <span className="archive-confirm">
+                    {isPending === "open" ? "Änderungen verwerfen?" : "Löschen?"}
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => {
+                        setPending(null);
+                        if (isPending === "open") return open(e);
+                        void store.remove(e.id);
+                        if (e.id === link.id) setLink((l) => ({ ...l, id: null }));
+                      }}
+                    >
+                      Ja
+                    </button>
+                    <button type="button" className="btn" onClick={() => setPending(null)}>
+                      Nein
+                    </button>
+                  </span>
+                ) : (
+                  <span className="archive-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => (dirty ? setPending({ kind: "open", id: e.id }) : open(e))}
+                    >
+                      Öffnen
+                    </button>
+                    <button type="button" className="btn" onClick={() => toggleSold(e)}>
+                      {e.label.verkauft ? "Wieder anbieten" : "Verkauft"}
+                    </button>
+                    <button type="button" className="btn" onClick={() => setPending({ kind: "delete", id: e.id })}>
+                      Löschen
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+  };
+
   return (
     <>
       <div className="toolbar no-print">
@@ -233,6 +294,14 @@ export function LabelEditor() {
                 <option value="occasion">Occasion</option>
               </select>
             </label>
+            <label className="label-check">
+              <input
+                type="checkbox"
+                checked={label.verkauft}
+                onChange={(e) => setLabel((l) => ({ ...l, verkauft: e.target.checked }))}
+              />
+              Verkauft (nicht mehr auf der Website zeigen)
+            </label>
             {label.occasion && input(NEUPREIS)}
             {input(PREIS)}
             <label>
@@ -274,56 +343,13 @@ export function LabelEditor() {
           <section className="label-archive">
             <h2>Gespeicherte Etiketten</h2>
             {entries.length === 0 && <p className="archive-empty">Noch keine Etiketten gespeichert.</p>}
-            <ul>
-              {entries.map((e) => {
-                const isPending = pending?.id === e.id ? pending.kind : null;
-                return (
-                  <li key={e.id} className={e.id === link.id ? "is-current" : undefined}>
-                    <div className="label-archive-info">
-                      <strong>{labelName(e.label) || "(ohne Name)"}</strong>
-                      <span>
-                        {[e.label.occasion && "Occasion", labelPrice(e.label.preis), e.label.zusatz.trim()]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </div>
-                    {isPending ? (
-                      <span className="archive-confirm">
-                        {isPending === "open" ? "Änderungen verwerfen?" : "Löschen?"}
-                        <button
-                          type="button"
-                          className="btn btn-danger"
-                          onClick={() => {
-                            setPending(null);
-                            if (isPending === "open") return open(e);
-                            void store.remove(e.id);
-                            if (e.id === link.id) setLink((l) => ({ ...l, id: null }));
-                          }}
-                        >
-                          Ja
-                        </button>
-                        <button type="button" className="btn" onClick={() => setPending(null)}>
-                          Nein
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="archive-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => (dirty ? setPending({ kind: "open", id: e.id }) : open(e))}
-                        >
-                          Öffnen
-                        </button>
-                        <button type="button" className="btn" onClick={() => setPending({ kind: "delete", id: e.id })}>
-                          Löschen
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <ul>{entries.filter((e) => !e.label.verkauft).map(renderEntry)}</ul>
+            {entries.some((e) => e.label.verkauft) && (
+              <details className="label-sold">
+                <summary>Verkauft ({entries.filter((e) => e.label.verkauft).length}) – nicht auf der Website</summary>
+                <ul>{entries.filter((e) => e.label.verkauft).map(renderEntry)}</ul>
+              </details>
+            )}
             <div className="label-file">
               {store.online ? (
                 <>
