@@ -11,14 +11,16 @@ export type Env = { LABELS?: KV; BRAVE_API_KEY?: string };
 type Ctx = { request: Request; env: Env; fetchImpl?: typeof fetch };
 
 /** quelle: the page the picture was found on (often the maker's or a shop's product page). */
-export type TvImage = { bild: string; thumb: string; checkedAt: string; quelle?: string };
+export type TvImage = { bild: string; thumb: string; checkedAt: string; quelle?: string; v?: number };
 type ImageMap = Record<string, TvImage>;
 
 const IMAGES_KEY = "images";
 /** At most this many new image lookups per request (Brave free plan: 1 request per second). */
 const LOOKUPS_PER_REQUEST = 3;
 /** A model without a found picture is searched again after this many days. */
-const RETRY_DAYS = 7;
+const RETRY_DAYS = 3;
+/** Bumped when the search changes, so misses of an older search are tried again at once. */
+const SEARCH_VERSION = 2;
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -54,6 +56,31 @@ export function squash(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/**
+ * The part of a model name that identifies it: the words with digits, squashed.
+ * "Metz Aurus 48FA 63 OLED" with brand "Metz" → "48fa63"; "Blue MPE7000" → "mpe7000".
+ * Without digits, all words except the brand.
+ */
+export function modelKey(marke: string, modell: string): string {
+  const brandWords = new Set(marke.toLowerCase().split(/\s+/).filter(Boolean));
+  const words = modell.split(/[\s,]+/).filter((w) => w && !brandWords.has(w.toLowerCase()));
+  const withDigits = words.filter((w) => /\d/.test(w));
+  return squash((withDigits.length ? withDigits : words).join(""));
+}
+
+/** Every way of writing the model that counts as a hit: "32S5K/32S5KX1" → ["32s5k", "32s5kx1"]. At least 3 characters each. */
+export function modelKeys(marke: string, modell: string): string[] {
+  const parts = modell.split("/").map((p) => modelKey(marke, p)).filter((k) => k.length >= 3);
+  return parts.length ? [...new Set(parts)] : [];
+}
+
+/** Search words: brand once, then the model without the brand repeated. */
+export function searchQuery(marke: string, modell: string): string {
+  const brandWords = new Set(marke.toLowerCase().split(/\s+/).filter(Boolean));
+  const rest = modell.split(/\s+/).filter((w) => w && !brandWords.has(w.toLowerCase()));
+  return [marke.trim(), ...rest].filter(Boolean).join(" ");
+}
+
 type BraveHit = {
   title?: string;
   url?: string;
@@ -73,11 +100,11 @@ export async function searchImage(
   key: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TvImage> {
-  const empty: TvImage = { bild: "", thumb: "", checkedAt: new Date().toISOString() };
-  const model = squash(modell);
+  const empty: TvImage = { bild: "", thumb: "", checkedAt: new Date().toISOString(), v: SEARCH_VERSION };
+  const keys = modelKeys(marke, modell);
   const brand = squash(marke.split(/\s+/)[0] ?? "");
-  if (model.length < 3) return empty;
-  const q = `${marke.trim()} "${modell.trim()}"`;
+  if (!keys.length) return empty;
+  const q = searchQuery(marke, modell.split("/")[0]);
   const url = `https://api.search.brave.com/res/v1/images/search?q=${encodeURIComponent(q)}&count=50&safesearch=strict`;
   let res: Response;
   try {
@@ -97,7 +124,7 @@ export async function searchImage(
     const img = hit.properties?.url ?? "";
     if (!img.startsWith("https://") && !hit.thumbnail?.src) continue;
     const text = squash(`${hit.title ?? ""} ${hit.url ?? ""} ${img}`);
-    if (!text.includes(model)) continue;
+    if (!keys.some((k) => text.includes(k))) continue;
     let score = 10;
     let host = "";
     try {
@@ -119,6 +146,7 @@ export async function searchImage(
     bild: img.startsWith("https://") ? img : "",
     thumb: best.hit.thumbnail?.src ?? "",
     checkedAt: empty.checkedAt,
+    v: SEARCH_VERSION,
     quelle: page.startsWith("https://") ? page : "",
   };
 }
@@ -126,6 +154,7 @@ export async function searchImage(
 function needsLookup(img: TvImage | undefined, now: number): boolean {
   if (!img) return true;
   if (img.bild || img.thumb) return false;
+  if ((img.v ?? 1) < SEARCH_VERSION) return true;
   return now - Date.parse(img.checkedAt) > RETRY_DAYS * 86_400_000;
 }
 
