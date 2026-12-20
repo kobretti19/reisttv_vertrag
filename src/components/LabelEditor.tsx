@@ -95,6 +95,8 @@ export function LabelEditor() {
   const [pending, setPending] = useState<{ kind: "open" | "delete"; id: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<"angebot" | "verkauft">("angebot");
+  const [query, setQuery] = useState("");
   const [photoMsg, setPhotoMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -124,6 +126,13 @@ export function LabelEditor() {
     setLink({ id: e.id, snapshot: JSON.stringify(e.label) });
   };
 
+  const offered = entries.filter((e) => !e.label.verkauft);
+  const sold = entries.filter((e) => e.label.verkauft);
+  const q = query.trim().toLowerCase();
+  const shown = (tab === "verkauft" ? sold : offered).filter(
+    (e) => !q || `${labelName(e.label)} ${e.label.zusatz}`.toLowerCase().includes(q),
+  );
+
   const toggleSold = (e: LabelEntry) => {
 const entry = newLabelEntry({ ...e.label, verkauft: !e.label.verkauft }, e.id);
 void store.save(entry).then((ok) => {
@@ -134,55 +143,71 @@ void store.save(entry).then((ok) => {
   };
 
   const renderEntry = (e: LabelEntry) => {
-            const isPending = pending?.id === e.id ? pending.kind : null;
-            return (
-              <li key={e.id} className={e.id === link.id ? "is-current" : undefined}>
-                <div className="label-archive-info">
-                  <strong>{labelName(e.label) || "(ohne Name)"}</strong>
-                  <span>
-                    {[e.label.occasion && "Occasion", labelPrice(e.label.preis), e.label.zusatz.trim()]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </div>
-                {isPending ? (
-                  <span className="archive-confirm">
-                    {isPending === "open" ? "Änderungen verwerfen?" : "Löschen?"}
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={() => {
-                        setPending(null);
-                        if (isPending === "open") return open(e);
-                        void store.remove(e.id);
-                        if (e.id === link.id) setLink((l) => ({ ...l, id: null }));
-                      }}
-                    >
-                      Ja
-                    </button>
-                    <button type="button" className="btn" onClick={() => setPending(null)}>
-                      Nein
-                    </button>
-                  </span>
-                ) : (
-                  <span className="archive-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => (dirty ? setPending({ kind: "open", id: e.id }) : open(e))}
-                    >
-                      Öffnen
-                    </button>
-                    <button type="button" className="btn" onClick={() => toggleSold(e)}>
-                      {e.label.verkauft ? "Wieder anbieten" : "Verkauft"}
-                    </button>
-                    <button type="button" className="btn" onClick={() => setPending({ kind: "delete", id: e.id })}>
-                      Löschen
-                    </button>
-                  </span>
-                )}
-              </li>
-            );
+    const isPending = pending?.id === e.id ? pending.kind : null;
+    const l = e.label;
+    const neupreis = l.occasion && l.neupreis.trim() ? labelPrice(l.neupreis) : "";
+    return (
+      <tr key={e.id} className={e.id === link.id ? "is-current" : undefined}>
+        <td className="lt-img">
+          {l.bild ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={l.bild} alt="" referrerPolicy="no-referrer" loading="lazy" />
+          ) : (
+            <span className="lt-noimg" title="Bild wird automatisch gesucht">TV</span>
+          )}
+        </td>
+        <td className="lt-name">
+          <strong>{labelName(l) || "(ohne Name)"}</strong>
+          {l.zusatz.trim() && <span>{l.zusatz.trim()}</span>}
+        </td>
+        <td className="lt-state">
+          <span className={l.occasion ? "lt-pill lt-occ" : "lt-pill"}>{l.occasion ? "Occasion" : "Neu"}</span>
+        </td>
+        <td className="lt-price">
+          <strong>{l.preis.trim() ? labelPrice(l.preis) : "–"}</strong>
+          {neupreis && <span>Neupreis {neupreis}</span>}
+        </td>
+        <td className="lt-date">{new Date(e.savedAt).toLocaleDateString("de-CH")}</td>
+        <td className="lt-actions">
+          {isPending ? (
+            <span className="archive-confirm">
+              {isPending === "open" ? "Änderungen verwerfen?" : "Löschen?"}
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  setPending(null);
+                  if (isPending === "open") return open(e);
+                  void store.remove(e.id);
+                  if (e.id === link.id) setLink((x) => ({ ...x, id: null }));
+                }}
+              >
+                Ja
+              </button>
+              <button type="button" className="btn" onClick={() => setPending(null)}>
+                Nein
+              </button>
+            </span>
+          ) : (
+            <span className="archive-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => (dirty ? setPending({ kind: "open", id: e.id }) : open(e))}
+              >
+                Öffnen
+              </button>
+              <button type="button" className="btn" onClick={() => toggleSold(e)}>
+                {l.verkauft ? "Wieder anbieten" : "Verkauft"}
+              </button>
+              <button type="button" className="btn" onClick={() => setPending({ kind: "delete", id: e.id })}>
+                Löschen
+              </button>
+            </span>
+          )}
+        </td>
+      </tr>
+    );
   };
 
   return (
@@ -340,83 +365,6 @@ void store.save(entry).then((ok) => {
               />
             </label>
           </form>
-          <section className="label-archive">
-            <h2>Gespeicherte Etiketten</h2>
-            {entries.length === 0 && <p className="archive-empty">Noch keine Etiketten gespeichert.</p>}
-            <ul>{entries.filter((e) => !e.label.verkauft).map(renderEntry)}</ul>
-            {entries.some((e) => e.label.verkauft) && (
-              <details className="label-sold">
-                <summary>Verkauft ({entries.filter((e) => e.label.verkauft).length}) – nicht auf der Website</summary>
-                <ul>{entries.filter((e) => e.label.verkauft).map(renderEntry)}</ul>
-              </details>
-            )}
-            <div className="label-file">
-              {store.online ? (
-                <>
-                  <span>Online gespeichert ✓ (für alle Geräte)</span>
-                  <button type="button" className="btn" onClick={store.logout}>
-                    Abmelden
-                  </button>
-                </>
-              ) : (
-                <form
-                  className="label-login"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (pw) void store.login(pw).then(() => setPw(""));
-                  }}
-                >
-                  <span>Nur in diesem Browser gespeichert. Für alle Geräte online speichern:</span>
-                  <input
-                    className="label-input"
-                    type="password"
-                    placeholder="Passwort"
-                    autoComplete="current-password"
-                    value={pw}
-                    onChange={(e) => setPw(e.target.value)}
-                  />
-                  <button type="submit" className="btn btn-primary">
-                    Verbinden
-                  </button>
-                </form>
-              )}
-              <div className="label-backup">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    const url = URL.createObjectURL(new Blob([labelsJson(entries)], { type: "application/json" }));
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = "reist-etiketten.json";
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  }}
-                >
-                  Backup herunterladen
-                </button>
-                <button type="button" className="btn" onClick={() => importRef.current?.click()}>
-                  Backup laden
-                </button>
-                <input
-                  ref={importRef}
-                  type="file"
-                  accept=".json,application/json"
-                  hidden
-                  onChange={(ev) => {
-                    const f = ev.target.files?.[0];
-                    ev.target.value = "";
-                    if (f) void f.text().then(store.importText);
-                  }}
-                />
-              </div>
-              {store.message && (
-                <span className={store.message.error ? "archive-msg archive-msg-error" : "archive-msg"}>
-                  {store.message.text}
-                </span>
-              )}
-            </div>
-          </section>
         </div>
         <div className="label-wrap">
           {Array.from({ length: n }, (_, i) => (
@@ -424,6 +372,132 @@ void store.save(entry).then((ok) => {
           ))}
         </div>
       </main>
+      <section className="label-archive no-print">
+        <div className="lt-head">
+          <h2>Gespeicherte Etiketten</h2>
+          <div className="lt-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "angebot"}
+              className={tab === "angebot" ? "is-active" : undefined}
+              onClick={() => setTab("angebot")}
+            >
+              Im Angebot ({offered.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "verkauft"}
+              className={tab === "verkauft" ? "is-active" : undefined}
+              onClick={() => setTab("verkauft")}
+            >
+              Verkauft ({sold.length})
+            </button>
+          </div>
+          <input
+            className="label-input lt-search"
+            type="search"
+            placeholder="Suchen (Marke, Modell …)"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        {tab === "verkauft" && <p className="lt-note">Verkaufte Geräte werden nicht auf reisttv.ch gezeigt.</p>}
+        {shown.length === 0 ? (
+          <p className="archive-empty">
+            {entries.length === 0
+              ? "Noch keine Etiketten gespeichert."
+              : query
+                ? "Nichts gefunden."
+                : tab === "verkauft"
+                  ? "Noch nichts als verkauft markiert."
+                  : "Keine Geräte im Angebot."}
+          </p>
+        ) : (
+          <div className="lt-scroll">
+            <table className="label-table">
+              <thead>
+                <tr>
+                  <th className="lt-img">Bild</th>
+                  <th>Gerät</th>
+                  <th>Zustand</th>
+                  <th className="lt-price">Preis</th>
+                  <th>Gespeichert</th>
+                  <th className="lt-actions" />
+                </tr>
+              </thead>
+              <tbody>{shown.map(renderEntry)}</tbody>
+            </table>
+          </div>
+        )}
+        <div className="label-file">
+          {store.online ? (
+            <>
+              <span>Online gespeichert ✓ (für alle Geräte)</span>
+              <button type="button" className="btn" onClick={store.logout}>
+                Abmelden
+              </button>
+            </>
+          ) : (
+            <form
+              className="label-login"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pw) void store.login(pw).then(() => setPw(""));
+              }}
+            >
+              <span>Nur in diesem Browser gespeichert. Für alle Geräte online speichern:</span>
+              <input
+                className="label-input"
+                type="password"
+                placeholder="Passwort"
+                autoComplete="current-password"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">
+                Verbinden
+              </button>
+            </form>
+          )}
+          <div className="label-backup">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                const url = URL.createObjectURL(new Blob([labelsJson(entries)], { type: "application/json" }));
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "reist-etiketten.json";
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+            >
+              Backup herunterladen
+            </button>
+            <button type="button" className="btn" onClick={() => importRef.current?.click()}>
+              Backup laden
+            </button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(ev) => {
+                const f = ev.target.files?.[0];
+                ev.target.value = "";
+                if (f) void f.text().then(store.importText);
+              }}
+            />
+          </div>
+          {store.message && (
+            <span className={store.message.error ? "archive-msg archive-msg-error" : "archive-msg"}>
+              {store.message.text}
+            </span>
+          )}
+        </div>
+      </section>
     </>
   );
 }

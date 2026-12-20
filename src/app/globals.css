@@ -4,9 +4,6 @@
 @layer components {
   .label-check { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 600; }
   .label-check input { width: 18px; height: 18px; accent-color: #e30613; }
-  .label-sold { margin-top: 12px; border-top: 1px solid #e4e4e7; padding-top: 10px; }
-  .label-sold summary { cursor: pointer; font-weight: 600; font-size: 0.875rem; color: #71717a; }
-  .label-sold li { opacity: 0.75; }
   .label-photo { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; font-weight: 600; }
   .label-photo-row { display: flex; gap: 10px; align-items: flex-start; }
   .label-photo-preview { width: 84px; height: 64px; flex: none; object-fit: contain; border: 1px solid #d4d4d8; border-radius: 6px; background: #fafafa; }
@@ -223,38 +220,153 @@
     width: 100%;
   }
   .label-archive {
-    padding: 1rem;
+    max-width: 72rem;
+    margin: 0 auto 2rem;
+    padding: 1.25rem;
     border-radius: 0.5rem;
     background: #fff;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
     font-size: 0.875rem;
   }
   .label-archive h2 {
-    margin-bottom: 0.5rem;
-    font-size: 1rem;
+    font-size: 1.125rem;
     font-weight: 700;
   }
   .label-archive .archive-empty {
-    padding: 0.5rem 0;
-  }
-  .label-archive ul {
-    max-height: 24rem;
-    overflow-y: auto;
-  }
-  .label-archive li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.75rem;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem;
-    border-top: 1px solid #e2e8f0;
-  }
-  .label-archive li.is-current {
-    background: #eff6ff;
+    padding: 1.5rem 0;
   }
   .label-archive .btn {
     padding: 0.25rem 0.6rem;
+  }
+  .lt-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+    margin-bottom: 0.75rem;
+  }
+  .lt-tabs {
+    display: inline-flex;
+    padding: 0.2rem;
+    border-radius: 0.5rem;
+    background: #f1f5f9;
+  }
+  .lt-tabs button {
+    padding: 0.35rem 0.85rem;
+    border-radius: 0.375rem;
+    font-weight: 600;
+    color: #475569;
+  }
+  .lt-tabs button.is-active {
+    background: #fff;
+    color: #1e3a8a;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+  }
+  .lt-search {
+    margin-left: auto;
+    width: 16rem;
+    max-width: 100%;
+    font-size: 0.875rem;
+  }
+  .lt-note {
+    margin-bottom: 0.5rem;
+    color: #64748b;
+  }
+  .lt-scroll {
+    max-height: 34rem;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+  }
+  .label-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .label-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0.55rem 0.75rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  .label-table td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+  }
+  .label-table tbody tr:hover {
+    background: #f8fafc;
+  }
+  .label-table tr.is-current {
+    background: #eff6ff;
+  }
+  .lt-img {
+    width: 4.5rem;
+  }
+  .lt-img img,
+  .lt-noimg {
+    display: flex;
+    width: 3.75rem;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    object-fit: contain;
+    border-radius: 0.25rem;
+    background: #f1f5f9;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #94a3b8;
+  }
+  .lt-name strong,
+  .lt-price strong {
+    display: block;
+    font-size: 0.95rem;
+  }
+  .lt-name span,
+  .lt-price span {
+    display: block;
+    color: #64748b;
+    font-size: 0.8rem;
+  }
+  .lt-pill {
+    display: inline-block;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: #e0e7ff;
+    color: #1e3a8a;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .lt-pill.lt-occ {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .lt-price,
+  .label-table th.lt-price {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .lt-price strong {
+    color: #dc2626;
+  }
+  .lt-date {
+    color: #64748b;
+    white-space: nowrap;
+  }
+  .lt-actions {
+    text-align: right;
+  }
+  .lt-actions .archive-actions,
+  .lt-actions .archive-confirm {
+    justify-content: flex-end;
+    flex-wrap: nowrap;
   }
   .label-file {
     display: flex;
@@ -265,10 +377,15 @@
     padding-top: 0.75rem;
     border-top: 1px solid #e2e8f0;
   }
-  .label-file .archive-msg,
-  .label-login,
-  .label-backup {
+  .label-file {
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+  }
+  .label-file .archive-msg {
     width: 100%;
+  }
+  .label-login {
+    flex: 1 1 28rem;
   }
   .label-login {
     display: flex;
@@ -733,6 +850,60 @@
   }
   .label-side {
     width: 100%;
+  }
+  .label-archive {
+    margin: 0 0.5rem 1.5rem;
+    padding: 0.9rem;
+  }
+  .lt-search {
+    margin-left: 0;
+    width: 100%;
+  }
+  .lt-scroll {
+    max-height: none;
+    border: 0;
+  }
+  .label-table thead {
+    display: none;
+  }
+  .label-table,
+  .label-table tbody {
+    display: block;
+  }
+  .label-table tr {
+    display: grid;
+    grid-template-columns: 4.25rem 1fr auto;
+    gap: 0.25rem 0.6rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .label-table td {
+    padding: 0;
+    border: 0;
+  }
+  .label-table .lt-img {
+    grid-row: span 2;
+  }
+  .label-table .lt-state {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+  .label-table .lt-price {
+    grid-column: 2 / 4;
+    text-align: left;
+  }
+  .label-table .lt-date {
+    display: none;
+  }
+  .label-table .lt-actions {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .label-table .lt-actions .archive-actions,
+  .label-table .lt-actions .archive-confirm {
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
   .label-wrap {
     width: 100%;
