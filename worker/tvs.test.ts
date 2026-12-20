@@ -83,6 +83,18 @@ describe("/api/tvs", () => {
     expect(((await res.json()) as { name: string }[]).map((d) => d.name)).toEqual(["Metz Blue MPE7000"]);
   });
 
+  it("passes description and info link; info falls back to the picture's page", async () => {
+    const own = newLabelEntry({ ...metz.label, beschreibung: "Mit Akku", link: "https://metz.de/mpe7000" }, null);
+    const { env } = setup([own], "k");
+    const res = await onTvsRequest({ env, request: new Request("https://x/api/tvs") });
+    const d = ((await res.json()) as { beschreibung: string; info: string }[])[0];
+    expect(d).toMatchObject({ beschreibung: "Mit Akku", info: "https://metz.de/mpe7000" });
+    const { env: env2 } = setup([metz], "k");
+    const f = brave("https://example.com/metz.jpg");
+    const res2 = await onTvsRequest({ env: env2, request: new Request("https://x/api/tvs"), fetchImpl: f as unknown as typeof fetch });
+    expect(((await res2.json()) as { info: string }[])[0].info).toBe("https://www.metz-ce.de/p");
+  });
+
   it("refuses writes", async () => {
     const { env } = setup([]);
     expect((await onTvsRequest({ env, request: new Request("https://x/api/tvs", { method: "POST" }) })).status).toBe(405);

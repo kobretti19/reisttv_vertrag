@@ -319,6 +319,26 @@ void store.save(entry).then((ok) => {
                 <option value="occasion">Occasion</option>
               </select>
             </label>
+            <label>
+              Beschreibung für die Website (optional)
+              <textarea
+                className="label-input label-textarea"
+                rows={3}
+                value={label.beschreibung}
+                onChange={(e) => setLabel((l) => ({ ...l, beschreibung: e.target.value }))}
+                placeholder="z. B. Smart TV, 4K, mit Wandhalterung, 2 Jahre Garantie"
+              />
+            </label>
+            <label>
+              Link zu mehr Infos (optional)
+              <input
+                className="label-input"
+                value={label.link}
+                onChange={(e) => setLabel((l) => ({ ...l, link: e.target.value.trim() }))}
+                placeholder="https://… (Herstellerseite)"
+                inputMode="url"
+              />
+            </label>
             <label className="label-check">
               <input
                 type="checkbox"

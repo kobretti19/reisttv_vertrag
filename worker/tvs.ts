@@ -10,7 +10,8 @@ type KV = { get(key: string): Promise<string | null>; put(key: string, value: st
 export type Env = { LABELS?: KV; BRAVE_API_KEY?: string };
 type Ctx = { request: Request; env: Env; fetchImpl?: typeof fetch };
 
-export type TvImage = { bild: string; thumb: string; checkedAt: string };
+/** quelle: the page the picture was found on (often the maker's or a shop's product page). */
+export type TvImage = { bild: string; thumb: string; checkedAt: string; quelle?: string };
 type ImageMap = Record<string, TvImage>;
 
 const IMAGES_KEY = "images";
@@ -113,7 +114,13 @@ export async function searchImage(
   }
   if (!best) return empty;
   const img = best.hit.properties?.url ?? "";
-  return { bild: img.startsWith("https://") ? img : "", thumb: best.hit.thumbnail?.src ?? "", checkedAt: empty.checkedAt };
+  const page = best.hit.url ?? "";
+  return {
+    bild: img.startsWith("https://") ? img : "",
+    thumb: best.hit.thumbnail?.src ?? "",
+    checkedAt: empty.checkedAt,
+    quelle: page.startsWith("https://") ? page : "",
+  };
 }
 
 function needsLookup(img: TvImage | undefined, now: number): boolean {
@@ -134,11 +141,15 @@ export type PublicTv = {
   neupreis: string;
   bild: string;
   thumb: string;
+  beschreibung: string;
+  /** More information: the label's own link, otherwise the page the picture was found on. */
+  info: string;
 };
 
 export function toPublic(e: LabelEntry, img: TvImage | undefined): PublicTv {
   const l = e.label;
   // A picture set in the label editor always wins over the one found automatically.
+  const quelle = img?.quelle ?? "";
   if (l.bild) img = { bild: l.bild, thumb: img?.thumb ?? "", checkedAt: "" };
   return {
     id: e.id,
@@ -152,6 +163,8 @@ export function toPublic(e: LabelEntry, img: TvImage | undefined): PublicTv {
     neupreis: l.occasion && l.neupreis.trim() ? labelPrice(l.neupreis) : "",
     bild: img?.bild ?? "",
     thumb: img?.thumb ?? "",
+    beschreibung: l.beschreibung.trim(),
+    info: l.link || quelle,
   };
 }
 
