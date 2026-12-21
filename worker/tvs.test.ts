@@ -100,7 +100,9 @@ describe("/api/tvs", () => {
     expect(modelKey("Metz Blue", "MPE7000")).toBe("mpe7000");
     expect(modelKeys("TCL", "32S5K/32S5KX1")).toEqual(["32s5k", "32s5kx1"]);
     expect(modelKeys("Philips", "77OLED807/12")).toEqual(["77oled807"]);
-    expect(searchQuery("Metz", "Metz Aurus 48FA 63 OLED")).toBe("Metz Aurus 48FA 63 OLED");
+    expect(searchQuery("Metz", "Metz Aurus 48FA 63 OLED")).toBe("Metz Aurus 48FA 63");
+    expect(modelKey("TCL", "4KHDR  TV 50 P755")).toBe("50p755");
+    expect(searchQuery("TCL", "4KHDR  TV 50 P755")).toBe("TCL 50 P755");
   });
 
   it("finds a model written differently in the title and retries misses of the old search", async () => {
