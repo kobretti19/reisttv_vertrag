@@ -20,7 +20,7 @@ const LOOKUPS_PER_REQUEST = 3;
 /** A model without a found picture is searched again after this many days. */
 const RETRY_DAYS = 3;
 /** Bumped when the search changes, so misses of an older search are tried again at once. */
-const SEARCH_VERSION = 2;
+const SEARCH_VERSION = 3;
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -61,9 +61,20 @@ export function squash(s: string): string {
  * "Metz Aurus 48FA 63 OLED" with brand "Metz" → "48fa63"; "Blue MPE7000" → "mpe7000".
  * Without digits, all words except the brand.
  */
-export function modelKey(marke: string, modell: string): string {
+/** Sales words that are not part of a model number: "4KHDR TV 50 P755" → "50 P755". */
+const GENERIC = new Set(
+  "tv fernseher smart smarttv led lcd qled oled miniled mini uhd fhd hd hdr hdr10 hdr10+ 4k 8k 4khdr 4kuhd 8kuhd ultra full android google webos tizen dvb dvb-t2 dvb-s2 ci ci+ zoll cm inch neu new".split(" "),
+);
+
+function cleanWords(marke: string, modell: string): string[] {
   const brandWords = new Set(marke.toLowerCase().split(/\s+/).filter(Boolean));
-  const words = modell.split(/[\s,]+/).filter((w) => w && !brandWords.has(w.toLowerCase()));
+  return modell
+    .split(/[\s,]+/)
+    .filter((w) => w && !brandWords.has(w.toLowerCase()) && !GENERIC.has(w.toLowerCase()) && !/^\d+(cm|"|zoll)$/i.test(w));
+}
+
+export function modelKey(marke: string, modell: string): string {
+  const words = cleanWords(marke, modell);
   const withDigits = words.filter((w) => /\d/.test(w));
   return squash((withDigits.length ? withDigits : words).join(""));
 }
@@ -76,9 +87,7 @@ export function modelKeys(marke: string, modell: string): string[] {
 
 /** Search words: brand once, then the model without the brand repeated. */
 export function searchQuery(marke: string, modell: string): string {
-  const brandWords = new Set(marke.toLowerCase().split(/\s+/).filter(Boolean));
-  const rest = modell.split(/\s+/).filter((w) => w && !brandWords.has(w.toLowerCase()));
-  return [marke.trim(), ...rest].filter(Boolean).join(" ");
+  return [marke.trim(), ...cleanWords(marke, modell)].filter(Boolean).join(" ");
 }
 
 type BraveHit = {
